@@ -2,20 +2,20 @@
 
 ## Executive Summary
 
-Taw Taw is an innovative social networking app that combines the best features of Tinder, Instagram Stories, local events, and marketplace functionality. The app focuses on location-based social interactions, story sharing, and real-world event organization.
+Taw Taw is a Tunisia-focused social & dating platform blending Tinder-style matching, Instagram-style stories, and a local events/marketplace hub. The app prioritizes nearby stories, allows limited daily connection requests, and monetizes via premium subscriptions and ticketed events organized by Taw Taw itself.
 
 ---
 
 ## 📱 App Concept Overview
 
-**Core Value Proposition**: Connect people through location-based stories and facilitate real-world meetups.
+**Core Value Proposition**: Connect people through location-based stories and facilitate real-world meetups in Tunisia.
 
 **Key Features**:
-- Location-based story feed (photo/video/text)
-- Limited daily connection requests (gamification)
-- Premium subscriptions for enhanced features
-- In-app event organization and ticketing
-- Multi-category story system
+- Location-based story feed (photo/video/text) with proximity prioritization
+- Limited daily connection requests (5 for free users, unlimited for premium)
+- Premium subscriptions (Pro/Gold) with enhanced features
+- Official Taw Taw events with in-app ticketing and QR codes
+- Multi-category story system (Dating, Meetups, Services, Selling, Events)
 - Real-time chat after mutual connections
 
 ---
@@ -24,134 +24,112 @@ Taw Taw is an innovative social networking app that combines the best features o
 
 ### Frontend
 **Mobile Apps**:
-- **React Native** with Expo (iOS/Android)
-  - Advantages: Single codebase, fast development, strong community
+- **React Native** (cross-platform iOS/Android)
+  - NativeWind for Tailwind CSS styling
   - Libraries: React Navigation, React Native Maps, React Native Image Picker
 - **Alternative**: Flutter (if team has Dart expertise)
 
-**Web App**:
-- **Next.js 14** (React-based)
-  - Server-side rendering for SEO
-  - TypeScript for type safety
-  - Tailwind CSS for styling
-  - PWA capabilities for mobile-web experience
-
 ### Backend
 **API Server**:
-- **Node.js with Express.js/Fastify**
-  - Real-time capabilities with Socket.io
-  - TypeScript for consistency
-- **Alternative**: Python with FastAPI or Go with Gin
-
-**Real-time Services**:
-- **Socket.io** for chat and live updates
-- **Redis** for session management and caching
+- **Spring Boot (Java)** - Robust for scale & security
+  - REST API with JWT authentication
+  - Spring Security for authentication and authorization
+  - Spring Data JPA for database operations
+  - WebSocket support for real-time chat
 
 ### Database
 **Primary Database**:
 - **PostgreSQL** with PostGIS extension for geospatial queries
   - ACID compliance for financial transactions
-  - Excellent geolocation support
+  - Excellent geolocation support for story proximity
 
-**Additional Storage**:
-- **Redis** for caching and session storage
-- **Amazon S3/Cloudinary** for media storage
-- **Elasticsearch** for advanced search (future)
+**Caching & Session Management**:
+- **Redis** for session storage and story feed optimization
+- Caching frequently accessed data and location-based queries
 
 ### Infrastructure & DevOps
-**Cloud Platform**: AWS (recommended) or Google Cloud
-- **Compute**: EC2/ECS for API servers
-- **Database**: RDS PostgreSQL with read replicas
-- **Storage**: S3 for media files
-- **CDN**: CloudFront for global content delivery
-- **Monitoring**: CloudWatch + Sentry for error tracking
+**Cloud Platform**: AWS or DigitalOcean
+- **Compute**: AWS EC2/Elastic Beanstalk or DigitalOcean Droplets
+- **Database**: AWS RDS PostgreSQL or managed PostgreSQL
+- **Storage**: AWS S3 for story media files
+- **CDN**: CloudFront for fast global media delivery
+- **Monitoring**: CloudWatch + Spring Boot Actuator
 
 ### Third-Party Integrations
-- **Payment Processing**: Stripe + local Tunisian payment gateway (Flouci/Paymi)
+- **Payment Processing**: Stripe + Local Tunisian Gateways (Flouci, D17)
 - **Push Notifications**: Firebase Cloud Messaging (FCM)
-- **Maps & Geolocation**: Google Maps API
-- **SMS/Email**: Twilio + SendGrid
-- **Image/Video Processing**: Cloudinary
-- **Analytics**: Google Analytics + Mixpanel
+- **Maps & Geolocation**: Google Maps API or OpenStreetMap
+- **Image/Video Processing**: AWS S3 + CloudFront
+- **AI Moderation**: AWS Rekognition for image content filtering
 
 ---
 
 ## 📊 Database Schema Overview
 
-### Core Tables
+### Core Tables (Spring Boot JPA Entities)
 
 ```sql
 -- Users table
 CREATE TABLE users (
-    id UUID PRIMARY KEY,
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    age INTEGER,
     email VARCHAR(255) UNIQUE NOT NULL,
     phone VARCHAR(20) UNIQUE,
-    username VARCHAR(50) UNIQUE NOT NULL,
-    full_name VARCHAR(100) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
     bio TEXT,
-    date_of_birth DATE,
-    gender VARCHAR(20),
-    location POINT, -- PostGIS point for current location
-    profile_images JSONB, -- Array of image URLs
-    interests TEXT[], -- Array of interest tags
+    photos TEXT[], -- Array of S3 URLs
     verification_status VARCHAR(20) DEFAULT 'pending',
     subscription_tier VARCHAR(20) DEFAULT 'free', -- free, pro, gold
+    latitude DECIMAL(10,8),
+    longitude DECIMAL(11,8),
     daily_requests_used INTEGER DEFAULT 0,
     daily_requests_limit INTEGER DEFAULT 5,
     last_request_reset TIMESTAMP DEFAULT NOW(),
-    is_active BOOLEAN DEFAULT true,
     created_at TIMESTAMP DEFAULT NOW(),
     updated_at TIMESTAMP DEFAULT NOW()
 );
 
 -- Stories table
 CREATE TABLE stories (
-    id UUID PRIMARY KEY,
-    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    content_type VARCHAR(20) NOT NULL, -- photo, video, text
-    content_url VARCHAR(500), -- S3 URL for media
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    media_url VARCHAR(500), -- S3 URL for photo/video
     text_content TEXT,
     category VARCHAR(50) NOT NULL, -- dating, meetups, services, selling, events
-    location POINT NOT NULL, -- PostGIS point
-    location_name VARCHAR(200),
-    privacy_radius INTEGER DEFAULT 10000, -- meters
-    expires_at TIMESTAMP NOT NULL,
-    view_count INTEGER DEFAULT 0,
-    is_boosted BOOLEAN DEFAULT false,
-    boost_expires_at TIMESTAMP,
-    created_at TIMESTAMP DEFAULT NOW()
+    latitude DECIMAL(10,8) NOT NULL,
+    longitude DECIMAL(11,8) NOT NULL,
+    boosted BOOLEAN DEFAULT false,
+    created_at TIMESTAMP DEFAULT NOW(),
+    expires_at TIMESTAMP NOT NULL
 );
 
--- Connection requests table
-CREATE TABLE connection_requests (
-    id UUID PRIMARY KEY,
-    sender_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    receiver_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    story_id UUID REFERENCES stories(id) ON DELETE CASCADE,
+-- Connection Requests table
+CREATE TABLE requests (
+    id BIGSERIAL PRIMARY KEY,
+    from_user BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    to_user BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    story_id BIGINT REFERENCES stories(id) ON DELETE CASCADE,
     status VARCHAR(20) DEFAULT 'pending', -- pending, accepted, rejected
-    message TEXT,
     created_at TIMESTAMP DEFAULT NOW(),
-    responded_at TIMESTAMP,
-    UNIQUE(sender_id, receiver_id, story_id)
+    UNIQUE(from_user, to_user, story_id)
 );
 
--- Matches table (after connection accepted)
-CREATE TABLE matches (
-    id UUID PRIMARY KEY,
-    user1_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    user2_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    connection_request_id UUID REFERENCES connection_requests(id),
-    is_active BOOLEAN DEFAULT true,
+-- Chats table
+CREATE TABLE chats (
+    id BIGSERIAL PRIMARY KEY,
+    participant1_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    participant2_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
     created_at TIMESTAMP DEFAULT NOW(),
-    UNIQUE(user1_id, user2_id)
+    UNIQUE(participant1_id, participant2_id)
 );
 
--- Chat messages table
+-- Chat Messages table
 CREATE TABLE chat_messages (
-    id UUID PRIMARY KEY,
-    match_id UUID REFERENCES matches(id) ON DELETE CASCADE,
-    sender_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    message_type VARCHAR(20) DEFAULT 'text', -- text, image, location
+    id BIGSERIAL PRIMARY KEY,
+    chat_id BIGINT REFERENCES chats(id) ON DELETE CASCADE,
+    sender_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    message_type VARCHAR(20) DEFAULT 'text', -- text, image, voice, video
     content TEXT NOT NULL,
     media_url VARCHAR(500),
     is_read BOOLEAN DEFAULT false,
@@ -160,69 +138,65 @@ CREATE TABLE chat_messages (
 
 -- Events table
 CREATE TABLE events (
-    id UUID PRIMARY KEY,
+    id BIGSERIAL PRIMARY KEY,
     title VARCHAR(200) NOT NULL,
     description TEXT,
-    category VARCHAR(50),
-    location POINT NOT NULL,
+    date TIMESTAMP NOT NULL,
+    latitude DECIMAL(10,8) NOT NULL,
+    longitude DECIMAL(11,8) NOT NULL,
     venue_name VARCHAR(200),
     venue_address TEXT,
-    start_time TIMESTAMP NOT NULL,
-    end_time TIMESTAMP NOT NULL,
+    organizer_id BIGINT REFERENCES users(id),
     ticket_price DECIMAL(10,2),
-    max_attendees INTEGER,
-    current_attendees INTEGER DEFAULT 0,
+    tickets_sold INTEGER DEFAULT 0,
+    max_capacity INTEGER,
     cover_image VARCHAR(500),
-    organizer_id UUID REFERENCES users(id),
-    is_premium_only BOOLEAN DEFAULT false,
+    is_official BOOLEAN DEFAULT false, -- Taw Taw official events
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Event RSVPs table
-CREATE TABLE event_rsvps (
-    id UUID PRIMARY KEY,
-    event_id UUID REFERENCES events(id) ON DELETE CASCADE,
-    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+-- Event Tickets/RSVPs table
+CREATE TABLE event_tickets (
+    id BIGSERIAL PRIMARY KEY,
+    event_id BIGINT REFERENCES events(id) ON DELETE CASCADE,
+    user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
     status VARCHAR(20) DEFAULT 'going', -- going, maybe, not_going
     ticket_purchased BOOLEAN DEFAULT false,
-    qr_code VARCHAR(500), -- QR code for entry
+    qr_code TEXT, -- Base64 encoded QR code for entry
     created_at TIMESTAMP DEFAULT NOW(),
     UNIQUE(event_id, user_id)
 );
 
--- Subscriptions table
-CREATE TABLE subscriptions (
-    id UUID PRIMARY KEY,
-    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    tier VARCHAR(20) NOT NULL, -- pro, gold
-    start_date TIMESTAMP DEFAULT NOW(),
-    end_date TIMESTAMP NOT NULL,
-    is_active BOOLEAN DEFAULT true,
-    payment_method VARCHAR(50),
-    amount DECIMAL(10,2),
-    currency VARCHAR(3) DEFAULT 'TND'
-);
-
--- Payment transactions table
-CREATE TABLE payment_transactions (
-    id UUID PRIMARY KEY,
-    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    type VARCHAR(50) NOT NULL, -- subscription, event_ticket
-    reference_id UUID, -- subscription_id or event_rsvp_id
+-- Payments table
+CREATE TABLE payments (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
     amount DECIMAL(10,2) NOT NULL,
-    currency VARCHAR(3) DEFAULT 'TND',
-    status VARCHAR(20) DEFAULT 'pending', -- pending, completed, failed, refunded
+    type VARCHAR(50) NOT NULL, -- subscription, ticket
+    reference_id BIGINT, -- subscription_id or ticket_id
+    status VARCHAR(20) DEFAULT 'pending', -- pending, completed, failed
     payment_gateway VARCHAR(50),
     gateway_transaction_id VARCHAR(200),
     created_at TIMESTAMP DEFAULT NOW()
 );
 
--- Reports table
+-- Subscriptions table
+CREATE TABLE subscriptions (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    tier VARCHAR(20) NOT NULL, -- pro, gold
+    start_date TIMESTAMP DEFAULT NOW(),
+    end_date TIMESTAMP NOT NULL,
+    is_active BOOLEAN DEFAULT true,
+    auto_renew BOOLEAN DEFAULT true
+);
+
+-- Reports table (content moderation)
 CREATE TABLE reports (
-    id UUID PRIMARY KEY,
-    reporter_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    reported_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    reported_story_id UUID REFERENCES stories(id) ON DELETE SET NULL,
+    id BIGSERIAL PRIMARY KEY,
+    reporter_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    reported_user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    reported_story_id BIGINT REFERENCES stories(id) ON DELETE SET NULL,
     reason VARCHAR(100) NOT NULL,
     description TEXT,
     status VARCHAR(20) DEFAULT 'pending', -- pending, reviewed, resolved
@@ -231,219 +205,216 @@ CREATE TABLE reports (
 );
 ```
 
+### Database Indexes for Performance
+```sql
+-- Geospatial indexes for location-based queries
+CREATE INDEX idx_users_location ON users USING GIST (ST_Point(longitude, latitude));
+CREATE INDEX idx_stories_location ON stories USING GIST (ST_Point(longitude, latitude));
+CREATE INDEX idx_events_location ON events USING GIST (ST_Point(longitude, latitude));
+
+-- Performance indexes
+CREATE INDEX idx_stories_expires_at ON stories(expires_at);
+CREATE INDEX idx_stories_user_category ON stories(user_id, category);
+CREATE INDEX idx_requests_status ON requests(status);
+CREATE INDEX idx_chat_messages_chat_id ON chat_messages(chat_id, created_at);
+```
+
 ---
 
-## 🚀 API Endpoints Structure
+## 🚀 API Endpoints Structure (Spring Boot REST)
 
 ### Authentication Endpoints
 ```
-POST /api/auth/register
-POST /api/auth/login
-POST /api/auth/logout
-POST /api/auth/refresh-token
-POST /api/auth/verify-email
-POST /api/auth/verify-phone
-POST /api/auth/forgot-password
-POST /api/auth/reset-password
-POST /api/auth/social-login (Google, Facebook, Apple)
+POST /auth/signup
+POST /auth/login
+POST /auth/verify-otp
+POST /auth/refresh-token
+POST /auth/social-login (Google, Facebook)
+POST /auth/forgot-password
+POST /auth/reset-password
 ```
 
 ### User Profile Endpoints
 ```
-GET /api/users/profile
-PUT /api/users/profile
-POST /api/users/upload-photo
-DELETE /api/users/photo/:photoId
-GET /api/users/:userId/public-profile
-PUT /api/users/location
-GET /api/users/subscription
+GET /users/{id}
+PATCH /users/{id} (update profile)
+POST /users/{id}/photos (upload profile photo)
+DELETE /users/{id}/photos/{photoId}
+PUT /users/{id}/location
+GET /users/{id}/subscription
+POST /users/{id}/verify (verification badge request)
 ```
 
 ### Story Endpoints
 ```
-GET /api/stories/feed?lat={lat}&lng={lng}&radius={radius}&category={category}
-POST /api/stories
-DELETE /api/stories/:storyId
-GET /api/stories/:storyId
-POST /api/stories/:storyId/view
-POST /api/stories/:storyId/boost
-GET /api/stories/my-stories
+GET /stories?lat={lat}&lng={lng}&radius={radius}&category={category}
+POST /stories (upload story)
+DELETE /stories/{id}
+GET /stories/{id}
+POST /stories/{id}/view (increment view count)
+POST /stories/{id}/boost (premium feature)
+GET /stories/my-stories
 ```
 
-### Connection & Matching Endpoints
+### Connection Request Endpoints
 ```
-POST /api/connections/request
-GET /api/connections/received
-GET /api/connections/sent
-PUT /api/connections/:requestId/respond
-GET /api/matches
-DELETE /api/matches/:matchId
-POST /api/matches/:matchId/block
+POST /requests (send connection request)
+GET /requests/received
+GET /requests/sent
+PATCH /requests/{id} (accept/reject)
+GET /requests/{id}/matches (view matched connections)
 ```
 
 ### Chat Endpoints
 ```
-GET /api/chat/:matchId/messages
-POST /api/chat/:matchId/message
-PUT /api/chat/messages/:messageId/read
-WebSocket: /ws/chat/:matchId
+GET /chats
+GET /chats/{id}/messages
+POST /chats/{id}/messages
+PUT /chats/messages/{messageId}/read
+WebSocket: /ws/chat/{chatId}
+POST /chats/{id}/block
 ```
 
 ### Events Endpoints
 ```
-GET /api/events?lat={lat}&lng={lng}&radius={radius}
-GET /api/events/:eventId
-POST /api/events/:eventId/rsvp
-PUT /api/events/:eventId/rsvp
-DELETE /api/events/:eventId/rsvp
-POST /api/events/:eventId/buy-ticket
-GET /api/events/my-events
+GET /events?lat={lat}&lng={lng}&radius={radius}
+GET /events/{id}
+POST /events (admin only - create official events)
+POST /events/{id}/tickets (buy ticket)
+GET /events/{id}/attendees
+GET /events/my-events
+POST /events/{id}/checkin (QR code scan)
 ```
 
 ### Payment Endpoints
 ```
-POST /api/payments/create-subscription
-POST /api/payments/webhook (Stripe webhook)
-GET /api/payments/history
-POST /api/payments/cancel-subscription
+POST /payments (subscription/ticket purchase)
+POST /payments/webhook (Stripe + local gateway webhooks)
+GET /payments/history
+POST /payments/cancel-subscription
+GET /payments/invoices
 ```
 
 ### Admin Endpoints
 ```
-GET /api/admin/reports
-PUT /api/admin/reports/:reportId
-GET /api/admin/users
-PUT /api/admin/users/:userId/status
-GET /api/admin/analytics
-POST /api/admin/events
+GET /admin/reports
+PUT /admin/reports/{id} (review report)
+GET /admin/users
+PUT /admin/users/{id}/status (ban/unban)
+GET /admin/analytics
+POST /admin/events (create official events)
+GET /admin/dashboard
 ```
 
 ---
 
 ## 📅 Development Phases & Timeline
 
-### Phase 1: MVP Foundation (8-10 weeks)
+### Phase 1: MVP Foundation (3-4 months)
 
-**Weeks 1-2: Project Setup & Core Infrastructure**
-- [ ] Set up development environment and CI/CD
-- [ ] Database design and initial migration
-- [ ] Basic authentication system
-- [ ] User registration and profile creation
-- [ ] File upload system for images
+**Month 1: Core Infrastructure & Authentication**
+- [ ] Spring Boot project setup with PostgreSQL
+- [ ] JWT authentication system implementation
+- [ ] User registration with email/phone OTP verification
+- [ ] Basic user profile creation and photo upload
+- [ ] Database schema implementation with JPA entities
+- [ ] AWS S3 integration for media storage
 
-**Weeks 3-4: Core Story System**
-- [ ] Story creation (photo/text only)
-- [ ] Basic feed with location filtering
-- [ ] Story expiration system
-- [ ] Basic user profiles
+**Month 2: Story System & Geo-Location**
+- [ ] Story creation (photo/text) with location tagging
+- [ ] Location-based feed algorithm with proximity sorting
+- [ ] Story categorization (Dating, Meetups, Services, Selling, Events)
+- [ ] Story expiration system (24-hour cleanup job)
+- [ ] Basic user profile viewing
 
-**Weeks 5-6: Connection System**
-- [ ] Connection request system
-- [ ] Daily request limits
-- [ ] Basic matching after acceptance
-- [ ] Simple chat functionality
+**Month 3: Connection & Chat System**
+- [ ] Connection request system with daily limits (5 for free users)
+- [ ] Accept/Reject request flow
+- [ ] Chat creation after mutual connection
+- [ ] Real-time messaging with WebSocket
+- [ ] Basic admin panel for user management
 
-**Weeks 7-8: Mobile App Foundation**
-- [ ] React Native setup
-- [ ] Authentication screens
-- [ ] Story creation and feed
-- [ ] Basic navigation
-
-**Weeks 9-10: MVP Polish & Testing**
-- [ ] Bug fixes and optimization
-- [ ] Basic admin dashboard
-- [ ] Initial testing with small user group
+**Month 4: Mobile App & MVP Polish**
+- [ ] React Native app development with NativeWind
+- [ ] Authentication screens and onboarding flow
+- [ ] Story creation and feed interface
+- [ ] Chat interface with real-time messaging
+- [ ] Push notifications integration (FCM)
+- [ ] MVP testing and bug fixes
 
 **MVP Features Delivered**:
-- User authentication and profiles
-- Photo/text story creation and viewing
-- Location-based feed
-- Connection requests and basic chat
-- Mobile app (iOS/Android)
+- Complete authentication system (email/phone/social)
+- Location-based story feed with categories
+- Connection request system with daily limits
+- Real-time chat after mutual connections
+- Cross-platform mobile app (iOS/Android)
+- Basic admin moderation panel
 
 ---
 
-### Phase 2: Beta Release (6-8 weeks)
+### Phase 2: Beta Launch (2 months)
 
-**Weeks 11-12: Enhanced Story Features**
-- [ ] Video story support
-- [ ] Story categories implementation
+**Month 5: Premium System & Enhanced Features**
+- [ ] Premium subscription tiers (Pro: 20 requests, Gold: unlimited)
+- [ ] Payment integration (Stripe + Tunisian gateways)
 - [ ] Story boosting for premium users
+- [ ] Video story support
+- [ ] Enhanced user verification system
 - [ ] Advanced privacy controls
 
-**Weeks 13-14: Premium Subscription System**
-- [ ] Subscription tiers (Pro/Gold)
-- [ ] Payment integration (Stripe)
-- [ ] Enhanced daily request limits
-- [ ] Premium-only features
-
-**Weeks 15-16: Events Module (Basic)**
-- [ ] Event creation and listing
-- [ ] RSVP functionality
-- [ ] Basic event discovery
-- [ ] Event notifications
-
-**Weeks 17-18: Enhanced Chat & Notifications**
-- [ ] Real-time messaging with Socket.io
-- [ ] Push notifications setup
-- [ ] Media sharing in chat
-- [ ] Message read receipts
+**Month 6: Events Module**
+- [ ] Event creation and listing system
+- [ ] RSVP functionality with status tracking
+- [ ] Basic ticket purchasing system
+- [ ] Event discovery with location filtering
+- [ ] Push notifications for event reminders
+- [ ] QR code generation for event entry
 
 **Beta Features Delivered**:
-- Video stories and categories
-- Premium subscriptions
-- Basic events module
-- Real-time chat
-- Push notifications
+- Premium subscription system with local payments
+- Video stories and boosting capabilities
+- Complete events module with RSVP
+- Enhanced mobile app with premium features
+- Comprehensive push notification system
 
 ---
 
-### Phase 3: Full Launch Preparation (6-8 weeks)
+### Phase 3: Full Launch (2 months)
 
-**Weeks 19-20: Advanced Events System**
-- [ ] Ticket purchasing system
-- [ ] QR code generation for entry
-- [ ] Event management dashboard
-- [ ] Payment processing for tickets
+**Month 7: Advanced Events & Payments**
+- [ ] Official Taw Taw event organization tools
+- [ ] Advanced QR code ticket system with validation
+- [ ] Multi-gateway payment processing (Flouci, D17)
+- [ ] Event management dashboard for admins
+- [ ] Ticket sales tracking and analytics
+- [ ] Revenue dashboard and reporting
 
-**Weeks 21-22: Local Payment Integration**
-- [ ] Tunisian payment gateway integration (Flouci/Paymi)
-- [ ] Multi-currency support
-- [ ] Payment history and receipts
-
-**Weeks 23-24: Content Moderation & Safety**
-- [ ] Comprehensive reporting system
-- [ ] Admin moderation dashboard
-- [ ] Automated content filtering
-- [ ] User blocking and safety features
-
-**Weeks 25-26: Performance & Scalability**
-- [ ] Database optimization and indexing
-- [ ] Image/video compression and CDN
-- [ ] Caching strategy implementation
-- [ ] Load balancing setup
+**Month 8: Content Moderation & Localization**
+- [ ] AI-powered image moderation (AWS Rekognition)
+- [ ] Comprehensive user reporting system
+- [ ] Admin moderation dashboard with review tools
+- [ ] Multi-language support (Arabic/French/English)
+- [ ] Enhanced user blocking and safety features
+- [ ] Performance optimization and caching
 
 **Full Launch Features**:
-- Complete events system with ticketing
-- Local payment methods
-- Robust content moderation
+- Complete events platform with official Taw Taw events
+- Multi-language support for Tunisia market
+- Robust content moderation and safety features
+- Advanced payment processing with local gateways
 - Optimized performance for scale
 
 ---
 
 ### Phase 4: Post-Launch Enhancement (Ongoing)
 
-**Months 7-9: Analytics & Optimization**
-- [ ] Advanced analytics dashboard
-- [ ] A/B testing framework
-- [ ] User behavior tracking
-- [ ] Conversion optimization
-
-**Months 10-12: Advanced Features**
-- [ ] AI-powered story recommendations
-- [ ] Advanced search and filters
-- [ ] Group events and meetups
-- [ ] Marketplace enhancement
+**Months 9-12: Growth & Advanced Features**
+- [ ] User analytics dashboard and insights
+- [ ] A/B testing framework for feature optimization
+- [ ] Advanced matching algorithms
+- [ ] Referral and marketing systems
+- [ ] Community features and group events
+- [ ] Advanced marketplace features for services/selling
 
 ---
 
